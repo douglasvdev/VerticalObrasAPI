@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VerticalObras.Application/VerticalObras.Application.csproj" />
+    <Project Path="src/VerticalObras.Domain/VerticalObras.Domain.csproj" />
+    <Project Path="src/VerticalObras.Infrastructure/VerticalObras.Infrastructure.csproj" />
+    <Project Path="src/VerticalObrasAPI/VerticalObrasAPI.csproj" />
+  </Folder>
+</Solution>
