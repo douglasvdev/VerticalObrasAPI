@@ -1,9 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using VerticalObras.Application.Users;
 using VerticalObras.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,10 +19,8 @@ builder.Services.AddInfrastructure(connectionString);
 
 var jwtSettings = builder.Configuration.GetSection("Authentication:Jwt").Get<JwtSettings>()
     ?? throw new InvalidOperationException("A configuração Authentication:Jwt é obrigatória.");
-var clientSettings = builder.Configuration.GetSection("Authentication:Client").Get<ClientSettings>()
-    ?? throw new InvalidOperationException("A configuração Authentication:Client é obrigatória.");
 
-ValidateSettings(jwtSettings, clientSettings);
+ValidateSettings(jwtSettings);
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -54,9 +52,14 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 
-app.MapPost("/auth/token", (TokenRequest request) =>
+app.MapPost("/auth/login", async (LoginRequest request, IUserService userService) =>
 {
-    if (!IsValidClient(request, clientSettings))
+    var user = await userService.AuthenticateAsync(
+        request.User ?? string.Empty,
+        request.Password ?? string.Empty,
+        CancellationToken.None);
+
+    if (user is null)
     {
         return Results.Unauthorized();
     }
@@ -64,9 +67,13 @@ app.MapPost("/auth/token", (TokenRequest request) =>
     var expiresAt = DateTime.UtcNow.AddMinutes(jwtSettings.ExpirationMinutes);
     var claims = new[]
     {
-        new Claim(JwtRegisteredClaimNames.Sub, request.ClientId),
+        new Claim(JwtRegisteredClaimNames.Sub, user.CodeUser.ToString()),
         new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-        new Claim("scope", "api")
+        new Claim(ClaimTypes.NameIdentifier, user.CodeUser.ToString()),
+        new Claim(ClaimTypes.Name, user.User),
+        new Claim(ClaimTypes.GivenName, user.Name),
+        new Claim(ClaimTypes.Role, user.RoleName),
+        new Claim("UserRoleId", user.UserRoleId.ToString())
     };
     var credentials = new SigningCredentials(
         new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SigningKey)),
@@ -84,41 +91,9 @@ app.MapPost("/auth/token", (TokenRequest request) =>
         (int)TimeSpan.FromMinutes(jwtSettings.ExpirationMinutes).TotalSeconds));
 }).AllowAnonymous();
 
-var summaries = new[]
-{
-    "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-};
-
-app.MapGet("/weatherforecast", () =>
-{
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
-        new WeatherForecast
-        (
-            DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-            Random.Shared.Next(-20, 55),
-            summaries[Random.Shared.Next(summaries.Length)]
-        ))
-        .ToArray();
-    return forecast;
-})
-.WithName("GetWeatherForecast")
-.RequireAuthorization();
-
 app.Run();
 
-static bool IsValidClient(TokenRequest request, ClientSettings settings)
-{
-    var clientIdMatches = CryptographicOperations.FixedTimeEquals(
-        Encoding.UTF8.GetBytes(request.ClientId ?? string.Empty),
-        Encoding.UTF8.GetBytes(settings.ClientId));
-    var clientSecretMatches = CryptographicOperations.FixedTimeEquals(
-        Encoding.UTF8.GetBytes(request.ClientSecret ?? string.Empty),
-        Encoding.UTF8.GetBytes(settings.ClientSecret));
-
-    return clientIdMatches && clientSecretMatches;
-}
-
-static void ValidateSettings(JwtSettings jwtSettings, ClientSettings clientSettings)
+static void ValidateSettings(JwtSettings jwtSettings)
 {
     if (string.IsNullOrWhiteSpace(jwtSettings.Issuer) || string.IsNullOrWhiteSpace(jwtSettings.Audience))
     {
@@ -135,10 +110,6 @@ static void ValidateSettings(JwtSettings jwtSettings, ClientSettings clientSetti
         throw new InvalidOperationException("Authentication:Jwt:ExpirationMinutes deve estar entre 1 e 60.");
     }
 
-    if (string.IsNullOrWhiteSpace(clientSettings.ClientId) || string.IsNullOrWhiteSpace(clientSettings.ClientSecret))
-    {
-        throw new InvalidOperationException("Authentication:Client:ClientId e Authentication:Client:ClientSecret são obrigatórios.");
-    }
 }
 
 sealed record JwtSettings
@@ -149,17 +120,4 @@ sealed record JwtSettings
     public string SigningKey { get; init; } = string.Empty;
 }
 
-sealed record ClientSettings
-{
-    public string ClientId { get; init; } = string.Empty;
-    public string ClientSecret { get; init; } = string.Empty;
-}
-
-sealed record TokenRequest(string? ClientId, string? ClientSecret);
-
 sealed record TokenResponse(string AccessToken, string TokenType, int ExpiresIn);
-
-record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
-{
-    public int TemperatureF => 32 + (int)(TemperatureC / 0.5556);
-}

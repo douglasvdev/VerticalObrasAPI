@@ -1,16 +1,16 @@
 @VerticalObrasAPI_HostAddress = http://localhost:5094
 
-POST {{VerticalObrasAPI_HostAddress}}/auth/token
+POST {{VerticalObrasAPI_HostAddress}}/auth/login
 Content-Type: application/json
 
 {
-  "clientId": "vertical-obras-dev",
-  "clientSecret": "dev-only-client-secret-change-me"
+  "user": "admin",
+  "password": "SenhaSegura123!"
 }
 
 ### Use o access_token retornado acima no endpoint protegido
 
-GET {{VerticalObrasAPI_HostAddress}}/weatherforecast
+GET {{VerticalObrasAPI_HostAddress}}/api/users
 Accept: application/json
 Authorization: Bearer COLE_O_ACCESS_TOKEN_AQUI
 

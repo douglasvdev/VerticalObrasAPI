@@ -21,10 +21,50 @@ public static class PasswordHasher
 
         return $"PBKDF2-SHA512|{Iterations}|{Convert.ToBase64String(salt)}|{Convert.ToBase64String(hash)}";
     }
+
+    public static bool Verify(string password, string storedHash)
+    {
+        var parts = storedHash.Split('|');
+        if (parts.Length != 4 || parts[0] != "PBKDF2-SHA512" || !int.TryParse(parts[1], out var iterations))
+        {
+            return false;
+        }
+
+        try
+        {
+            var salt = Convert.FromBase64String(parts[2]);
+            var expectedHash = Convert.FromBase64String(parts[3]);
+            var actualHash = Rfc2898DeriveBytes.Pbkdf2(
+                password,
+                salt,
+                iterations,
+                HashAlgorithmName.SHA512,
+                expectedHash.Length);
+
+            return CryptographicOperations.FixedTimeEquals(actualHash, expectedHash);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
 }
 
 public sealed class UserService(IUserRepository repository) : IUserService
 {
+    public async Task<AuthenticatedUser?> AuthenticateAsync(string userName, string password, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
+        {
+            return null;
+        }
+
+        var user = await repository.GetByUserNameAsync(userName, cancellationToken);
+        return user?.UserRole is { IsActive: true } && PasswordHasher.Verify(password, user.PasswordHash)
+            ? new AuthenticatedUser(user.CodeUser, user.Name, user.UserName, user.UserRoleId, user.UserRole.Name)
+            : null;
+    }
+
     public async Task<UserResponse?> GetByIdAsync(Guid codeUser, CancellationToken cancellationToken)
     {
         var user = await repository.GetByIdAsync(codeUser, cancellationToken);

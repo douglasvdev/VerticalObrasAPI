@@ -6,9 +6,39 @@ namespace VerticalObras.Infrastructure.Persistence;
 public sealed class VerticalObrasDbContext(DbContextOptions<VerticalObrasDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserRole> UserRoles => Set<UserRole>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<UserRole>(entity =>
+        {
+            entity.ToTable("UserRoles");
+            entity.HasKey(role => role.UserRoleId);
+            entity.Property(role => role.UserRoleId).ValueGeneratedOnAdd();
+            entity.Property(role => role.Name).HasMaxLength(100).IsRequired();
+            entity.Property(role => role.Description).HasMaxLength(250);
+            entity.Property(role => role.IsActive).IsRequired();
+            entity.Property(role => role.CreatedAt).IsRequired();
+            entity.HasIndex(role => role.Name).IsUnique();
+            entity.HasData(
+                new
+                {
+                    UserRoleId = 1,
+                    Name = "Administrator",
+                    Description = "Acesso administrativo",
+                    IsActive = true,
+                    CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                },
+                new
+                {
+                    UserRoleId = 2,
+                    Name = "User",
+                    Description = "Acesso padrão",
+                    IsActive = true,
+                    CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+                });
+        });
+
         modelBuilder.Entity<User>(entity =>
         {
             entity.ToTable("Users");
@@ -22,6 +52,11 @@ public sealed class VerticalObrasDbContext(DbContextOptions<VerticalObrasDbConte
             entity.Property(user => user.CreatedAt).IsRequired();
             entity.HasIndex(user => user.Email).IsUnique();
             entity.HasIndex(user => user.UserName).IsUnique();
+            entity.HasOne(user => user.UserRole)
+                .WithMany(role => role.Users)
+                .HasForeignKey(user => user.UserRoleId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .IsRequired();
         });
     }
 }

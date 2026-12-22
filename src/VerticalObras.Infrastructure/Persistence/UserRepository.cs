@@ -9,6 +9,11 @@ public sealed class UserRepository(VerticalObrasDbContext dbContext) : IUserRepo
     public Task<User?> GetByIdAsync(Guid codeUser, CancellationToken cancellationToken) =>
         dbContext.Users.SingleOrDefaultAsync(user => user.CodeUser == codeUser, cancellationToken);
 
+    public Task<User?> GetByUserNameAsync(string userName, CancellationToken cancellationToken) =>
+        dbContext.Users
+            .Include(user => user.UserRole)
+            .SingleOrDefaultAsync(user => user.UserName == userName.Trim(), cancellationToken);
+
     public async Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken) =>
         await dbContext.Users.AsNoTracking().OrderBy(user => user.Name).ToListAsync(cancellationToken);
 

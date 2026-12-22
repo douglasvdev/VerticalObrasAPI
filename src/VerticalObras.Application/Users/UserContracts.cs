@@ -9,6 +9,10 @@ public sealed record CreateUserRequest(
     string Password,
     int UserRoleId);
 
+public sealed record LoginRequest(string? User, string? Password);
+
+public sealed record AuthenticatedUser(Guid CodeUser, string Name, string User, int UserRoleId, string RoleName);
+
 public sealed record UpdateUserRequest(
     string Name,
     string Email,
@@ -38,6 +42,7 @@ public sealed record UserResponse(
 public interface IUserRepository
 {
     Task<User?> GetByIdAsync(Guid codeUser, CancellationToken cancellationToken);
+    Task<User?> GetByUserNameAsync(string userName, CancellationToken cancellationToken);
     Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken);
     Task<bool> ExistsByEmailOrUserNameAsync(string email, string userName, Guid? excludingCodeUser, CancellationToken cancellationToken);
     Task AddAsync(User user, CancellationToken cancellationToken);
@@ -48,6 +53,7 @@ public interface IUserRepository
 
 public interface IUserService
 {
+    Task<AuthenticatedUser?> AuthenticateAsync(string userName, string password, CancellationToken cancellationToken);
     Task<UserResponse?> GetByIdAsync(Guid codeUser, CancellationToken cancellationToken);
     Task<IReadOnlyList<UserResponse>> ListAsync(CancellationToken cancellationToken);
     Task<UserResponse> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken);
